@@ -55,10 +55,9 @@ jobs:
           fi
 
       - name: Audit Python dependencies with Safety (SCA)
-        run: |
-          python -m venv .venv-safety
-          .venv-safety/bin/python -m pip install --upgrade pip "safety==2.3.5"
-          .venv-safety/bin/safety check --full-report -r requirements.txt --key "$SAFETY_API_KEY"
+        uses: pyupio/safety-action@v1
+        with:
+          api-key: ${{ secrets.SAFETY_API_KEY }}
 
   frontend-build:
     name: Frontend - Install and Build
