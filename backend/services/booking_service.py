@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-import random
+import secrets
 from app.db import db_cursor, query_all, query_one
 from models.constants import BOOKING_TRACKING_STEPS
 from services.notification_service import create_notification
@@ -10,7 +10,7 @@ def _generate_unique_booking_code(cursor):
     now = datetime.now(timezone.utc)
     year = now.year
     for _ in range(10):
-        suffix = random.randint(1000, 9999)
+        suffix = secrets.randbelow(9000) + 1000
         code = f"EW-{year}-{suffix}"
         cursor.execute("SELECT id FROM pickup_bookings WHERE booking_code = %s", (code,))
         if not cursor.fetchone():
@@ -92,9 +92,8 @@ def create_booking(user_id, payload, items):
 
 def get_booking_detail(booking_id_or_code):
     is_numeric = str(booking_id_or_code).isdigit()
-    where_col = "pb.id = %s" if is_numeric else "pb.booking_code = %s"
     booking = query_one(
-        f"""
+        """
         SELECT
             pb.*,
             u.full_name AS customer_name,
@@ -117,9 +116,14 @@ def get_booking_detail(booking_id_or_code):
         LEFT JOIN pickup_agents ag ON ag.id = pa.agent_id
         LEFT JOIN users agu ON agu.id = ag.user_id
         LEFT JOIN recycling_partners rp ON rp.id = ag.partner_id
-        WHERE {where_col}
+        WHERE (%s AND pb.id = %s) OR (NOT %s AND pb.booking_code = %s)
         """,
-        (int(booking_id_or_code) if is_numeric else booking_id_or_code,),
+        (
+            is_numeric,
+            int(booking_id_or_code) if is_numeric else None,
+            is_numeric,
+            str(booking_id_or_code),
+        ),
     )
     if not booking:
         return None
@@ -188,18 +192,21 @@ def update_booking_status(
         raise ValueError("Booking not found.")
 
     with db_cursor(commit=True) as (cursor, _):
-        updates = ["status = %s"]
-        params = [new_status]
-
-        if actual_weight_kg is not None:
-            updates.append("actual_collected_weight_kg = %s")
-            params.append(round(float(actual_weight_kg), 2))
-        if collection_proof_url:
-            updates.append("collection_proof_url = %s")
-            params.append(collection_proof_url)
-
-        params.append(booking_id)
-        cursor.execute(f"UPDATE pickup_bookings SET {', '.join(updates)} WHERE id = %s", tuple(params))
+        cursor.execute(
+            """
+            UPDATE pickup_bookings
+            SET status = %s,
+                actual_collected_weight_kg = COALESCE(%s, actual_collected_weight_kg),
+                collection_proof_url = COALESCE(%s, collection_proof_url)
+            WHERE id = %s
+            """,
+            (
+                new_status,
+                round(float(actual_weight_kg), 2) if actual_weight_kg is not None else None,
+                collection_proof_url or None,
+                booking_id,
+            ),
+        )
 
         cursor.execute(
             """
