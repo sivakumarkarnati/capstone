@@ -115,7 +115,7 @@ def test_centres_only_returns_verified(client):
         data = res.get_json()
         assert data["count"] == 1
         assert data["centres"][0]["is_verified"] is True
-        assert "openstreetmap.org/directions" in data["centres"][0]["navigation_url"]
+        assert "google.com/maps/dir" in data["centres"][0]["navigation_url"]
 
 
 def test_booking_rejects_invalid_date_format(client):
@@ -217,3 +217,102 @@ def test_feedback_rejects_invalid_booking_id(client):
             json={"rating": 5, "comment": "Great service!", "booking_id": "abc"},
         )
         assert res.status_code == 400
+
+
+def test_dropoff_estimate_rejects_non_positive_weight(client):
+    token = create_access_token({"id": 5, "email": "aarav@example.com", "role": "user"})
+    with patch("middleware.auth_middleware.query_one") as mock_user:
+        mock_user.return_value = {
+            "id": 5,
+            "full_name": "Aarav",
+            "email": "aarav@example.com",
+            "phone": "9845011122",
+            "role": "user",
+            "is_active": True,
+            "avatar_url": None,
+            "created_at": None,
+        }
+        res = client.post(
+            "/api/dropoff/estimate",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"items": [{"category_id": 1, "weight_kg": -2}]},
+        )
+        assert res.status_code == 400
+
+
+def test_dropoff_create_rejects_invalid_date(client):
+    token = create_access_token({"id": 5, "email": "aarav@example.com", "role": "user"})
+    with patch("middleware.auth_middleware.query_one") as mock_user, \
+         patch("routes.dropoff_routes.query_one") as mock_centre:
+        mock_user.return_value = {
+            "id": 5,
+            "full_name": "Aarav",
+            "email": "aarav@example.com",
+            "phone": "9845011122",
+            "role": "user",
+            "is_active": True,
+            "avatar_url": None,
+            "created_at": None,
+        }
+        mock_centre.return_value = {"id": 1, "name": "GreenGrid Hub"}
+        res = client.post(
+            "/api/dropoff/bookings",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "centre_id": 1,
+                "pickup_date": "abcd-ef-gh",
+                "time_slot": "09:00 AM - 12:00 PM",
+                "items": [{"category_id": 1, "product_name": "Laptop", "quantity": 1, "weight_kg": 2}],
+            },
+        )
+        assert res.status_code == 400
+        assert "YYYY-MM-DD" in res.get_json()["error"]
+
+
+def test_dropoff_staff_endpoint_rejects_normal_user(client):
+    token = create_access_token({"id": 5, "email": "aarav@example.com", "role": "user"})
+    with patch("middleware.auth_middleware.query_one") as mock_user:
+        mock_user.return_value = {
+            "id": 5,
+            "full_name": "Aarav",
+            "email": "aarav@example.com",
+            "phone": "9845011122",
+            "role": "user",
+            "is_active": True,
+            "avatar_url": None,
+            "created_at": None,
+        }
+        res = client.get("/api/dropoff/staff/bookings", headers={"Authorization": f"Bearer {token}"})
+        assert res.status_code == 403
+
+
+def test_partner_location_update_emits_to_booking_room(client):
+    token = create_access_token({"id": 2, "email": "partner@ecorecycle.in", "role": "partner"})
+    with patch("middleware.auth_middleware.query_one") as mock_user, \
+         patch("routes.partner_routes.query_one") as mock_partner_query, \
+         patch("routes.partner_routes.execute") as mock_execute, \
+         patch("routes.partner_routes.socketio.emit") as mock_emit:
+        mock_user.return_value = {
+            "id": 2,
+            "full_name": "Partner",
+            "email": "partner@ecorecycle.in",
+            "phone": "9876500002",
+            "role": "partner",
+            "is_active": True,
+            "avatar_url": None,
+            "created_at": None,
+        }
+        mock_partner_query.side_effect = [
+            {"id": 1, "user_id": 2},
+            {"id": 10, "booking_id": 5, "agent_id": 1},
+            {"id": 3, "booking_id": 5, "agent_id": 1, "is_active": 1},
+        ]
+        res = client.post(
+            "/api/partner/assignments/5/location",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"latitude": 12.9718, "longitude": 77.6411},
+        )
+        assert res.status_code == 200
+        mock_execute.assert_called_once()
+        mock_emit.assert_called_once()
+        assert mock_emit.call_args.kwargs.get("to") == "booking-5"

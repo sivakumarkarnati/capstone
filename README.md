@@ -129,32 +129,6 @@ npm run build
 
 ---
 
-## Public Deployment (Vercel + Railway)
-
-Vercel hosts the React frontend. The Flask API, MySQL database, uploads, and Socket.IO tracking require a separate backend host; this project is configured to run those on Railway.
-
-### Deploy the backend to Railway
-
-1. Push this project to a GitHub repository and create a Railway project from it. Add a MySQL service to the same project. Railway uses the root `Dockerfile`.
-2. In the app service, set `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, and `DB_NAME` to the corresponding private MySQL service values. Railway service-variable references can be used, for example `${{MySQL.MYSQLHOST}}`; replace `MySQL` with the actual database service name.
-3. Set `SECRET_KEY` and `JWT_SECRET_KEY` to separate, unique random values. Set `CORS_ORIGINS` to the Vercel site's exact HTTPS origin (for example `https://your-project.vercel.app`). Set `GOOGLE_MAPS_API_KEY` if map features need it.
-4. Deploy once, then initialize the database schema from the app service shell with `python init_db.py --schema-only`. This intentionally excludes the demo accounts, whose credentials are public in this repository. **Run schema initialization only against a new/empty database:** `database/schema.sql` drops and recreates its tables.
-5. Add a Railway volume mounted at `/app/backend/uploads` if uploaded images must survive redeployments. Without persistent storage, uploads are temporary.
-6. Generate a public domain for the app service and verify `https://<your-api-domain>/api/health`.
-
-The Railway liveness check uses `/` so the app can start before its database schema is initialized; `/api/health` checks the database connection. The service health check is configured in `railway.toml`. Production startup refuses to use the development secret defaults; do not commit real secrets or paste them into chat. Do not run `python init_db.py` on a public database because it also loads well-known demo accounts.
-
-### Deploy the frontend to Vercel
-
-1. Import the same GitHub repository in Vercel and set the project **Root Directory** to `frontend`. `frontend/vercel.json` configures the Vite build and client-side route fallback.
-2. In Vercel project settings, add `VITE_API_BASE_URL` with the Railway API URL ending in `/api` (for example `https://your-api-domain.up.railway.app/api`). Add `VITE_GOOGLE_MAPS_API_KEY` if map features need it.
-3. Redeploy after setting environment variables. Add the final Vercel domain to Railway's `CORS_ORIGINS` and redeploy the backend if needed.
-4. Open the Vercel URL and verify the site loads and its API-backed pages can reach the backend.
-
-Vercel environment variables are embedded at frontend build time. Never put backend secrets or database credentials in `VITE_*` variables.
-
----
-
 ## Demo Accounts (Seeded in `database/seed.sql`)
 
 | Role | Email | Password |

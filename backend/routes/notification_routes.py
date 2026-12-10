@@ -23,7 +23,7 @@ def list_notifications():
     unread = query_one(
         "SELECT COUNT(*) AS cnt FROM notifications WHERE user_id = %s AND is_read = FALSE",
         (uid,),
-    )
+    ) or {}
     return jsonify({"notifications": rows, "unread_count": int(unread["cnt"] or 0)}), 200
 
 

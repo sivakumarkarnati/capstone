@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Mail, MapPin, Phone, Recycle } from 'lucide-react';
+import { useAuth } from '../hooks/useAuth';
 
 export default function Footer() {
+  const { user } = useAuth();
   return (
     <footer className="border-t border-emerald-900 bg-emerald-950 text-emerald-100">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-4 lg:px-8">
@@ -23,10 +25,20 @@ export default function Footer() {
         <div>
           <h4 className="text-sm font-semibold uppercase tracking-wider text-white">Quick Links</h4>
           <ul className="mt-4 space-y-2.5 text-sm text-emerald-200/80">
-            <li><Link to="/book-pickup" className="hover:text-white">Book a Pickup</Link></li>
-            <li><Link to="/centres" className="hover:text-white">Authorized Centres</Link></li>
-            <li><Link to="/track" className="hover:text-white">Track Pickup</Link></li>
-            <li><Link to="/ai-identifier" className="hover:text-white">AI E-Waste Identifier</Link></li>
+            {user ? (
+              <>
+                <li><Link to="/book-pickup" className="hover:text-white">Book a Pickup</Link></li>
+                <li><Link to="/centres" className="hover:text-white">Authorized Centres</Link></li>
+                <li><Link to="/track" className="hover:text-white">Track Pickup</Link></li>
+                <li><Link to="/ai-identifier" className="hover:text-white">AI E-Waste Identifier</Link></li>
+              </>
+            ) : (
+              <>
+                <li><Link to="/" className="hover:text-white">Home</Link></li>
+                <li><Link to="/login" className="hover:text-white">Sign In</Link></li>
+                <li><Link to="/register" className="hover:text-white">Create Account</Link></li>
+              </>
+            )}
           </ul>
         </div>
 

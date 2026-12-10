@@ -1,0 +1,9 @@
+{
+  "include": ["backend"],
+  "exclude": ["backend/.venv", "frontend/node_modules", "frontend/dist"],
+  "venvPath": "backend",
+  "venv": ".venv",
+  "extraPaths": ["backend"],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

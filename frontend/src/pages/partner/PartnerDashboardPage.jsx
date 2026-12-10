@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, MapPin, PackageCheck, Phone, Scale, Truck, Upload } from 'lucide-react';
 import DashboardLayout from '../../layouts/DashboardLayout';
 import StatCard from '../../components/StatCard';
@@ -21,6 +21,7 @@ export default function PartnerDashboardPage() {
   const [remarks, setRemarks] = useState('');
   const [proofFile, setProofFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const gpsWatchRef = useRef(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -41,6 +42,12 @@ export default function PartnerDashboardPage() {
 
   useEffect(() => {
     loadData();
+    return () => {
+      if (gpsWatchRef.current != null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(gpsWatchRef.current);
+        gpsWatchRef.current = null;
+      }
+    };
   }, []);
 
   const handleAccept = async (bookingId) => {
@@ -64,6 +71,9 @@ export default function PartnerDashboardPage() {
         setError('This browser does not support GPS tracking.');
         return;
       }
+      if (gpsWatchRef.current != null) {
+        navigator.geolocation.clearWatch(gpsWatchRef.current);
+      }
       const watchId = navigator.geolocation.watchPosition(
         async ({ coords }) => {
           try {
@@ -81,7 +91,7 @@ export default function PartnerDashboardPage() {
         () => setError('GPS location is unavailable. Allow location permission and try again.'),
         { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 },
       );
-      window.ecocollectGpsWatch = watchId;
+      gpsWatchRef.current = watchId;
       setMessage('Live GPS tracking started. Keep this page open.');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -90,9 +100,9 @@ export default function PartnerDashboardPage() {
 
   const stopLiveTracking = async (bookingId) => {
     try {
-      if (window.ecocollectGpsWatch != null) {
-        navigator.geolocation.clearWatch(window.ecocollectGpsWatch);
-        window.ecocollectGpsWatch = null;
+      if (gpsWatchRef.current != null) {
+        navigator.geolocation.clearWatch(gpsWatchRef.current);
+        gpsWatchRef.current = null;
       }
       await api.post(`/partner/assignments/${bookingId}/tracking/stop`);
       setMessage('Live GPS tracking stopped.');

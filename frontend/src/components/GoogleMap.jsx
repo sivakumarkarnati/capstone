@@ -85,9 +85,23 @@ export default function GoogleMap({ centres = [], selectedCentre, customerLocati
         null,
       );
       if (centre.navigation_url) {
-        const info = new google.maps.InfoWindow({
-          content: `<div style="max-width:240px"><strong>${centre.name}</strong><br/>${centre.address || ''}<br/><a target="_blank" href="${centre.navigation_url}">Get directions</a></div>`,
-        });
+        const container = document.createElement('div');
+        container.style.maxWidth = '240px';
+        const titleEl = document.createElement('strong');
+        titleEl.textContent = centre.name || '';
+        container.appendChild(titleEl);
+        if (centre.address) {
+          container.appendChild(document.createElement('br'));
+          container.appendChild(document.createTextNode(centre.address));
+        }
+        container.appendChild(document.createElement('br'));
+        const link = document.createElement('a');
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.href = centre.navigation_url;
+        link.textContent = 'Get directions';
+        container.appendChild(link);
+        const info = new google.maps.InfoWindow({ content: container });
         marker.addListener('click', () => info.open(mapInstance.current, marker));
       }
     });

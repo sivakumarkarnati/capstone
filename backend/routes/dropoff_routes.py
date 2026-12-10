@@ -1,9 +1,10 @@
-import json
+from datetime import datetime
 import secrets
 from flask import Blueprint, g, jsonify, request
 
-from app.db import execute, query_all, query_one
+from app.db import db_cursor, query_all, query_one
 from middleware.auth_middleware import roles_required, token_required
+from models.constants import TIME_SLOTS
 from services.notification_service import create_notification
 
 dropoff_bp = Blueprint("dropoff", __name__, url_prefix="/api/dropoff")
@@ -14,6 +15,8 @@ dropoff_bp = Blueprint("dropoff", __name__, url_prefix="/api/dropoff")
 def estimate_value():
     data = request.get_json(silent=True) or {}
     items = data.get("items") or []
+    if not isinstance(items, list):
+        return jsonify({"error": "Items must be a list."}), 400
     total_weight = 0.0
     estimate = 0.0
     for item in items:
@@ -22,6 +25,8 @@ def estimate_value():
             weight = float(item.get("weight_kg", 0))
         except (TypeError, ValueError):
             return jsonify({"error": "Invalid weight."}), 400
+        if weight <= 0:
+            return jsonify({"error": "Weight must be greater than zero."}), 400
         price = query_one(
             """
             SELECT minimum_rate_per_kg
@@ -47,8 +52,8 @@ def estimate_value():
 def create_dropoff():
     data = request.get_json(silent=True) or {}
     try:
-        centre_id = int(data.get("centre_id"))
-    except (TypeError, ValueError):
+        centre_id = int(data["centre_id"])
+    except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Please select a valid verified collection centre."}), 400
     centre = query_one("SELECT id, name FROM recycling_centres WHERE id = %s AND is_verified = TRUE", (centre_id,))
     if not centre:
@@ -56,15 +61,22 @@ def create_dropoff():
 
     pickup_date = (data.get("pickup_date") or "").strip()
     time_slot = (data.get("time_slot") or "").strip()
-    items = data.get("items") or []
     if not pickup_date or not time_slot:
         return jsonify({"error": "Drop-off date and time slot are required."}), 400
-    if not items:
+    try:
+        datetime.strptime(pickup_date, "%Y-%m-%d")
+    except ValueError:
+        return jsonify({"error": "Drop-off date must be in YYYY-MM-DD format."}), 400
+    if time_slot not in TIME_SLOTS:
+        return jsonify({"error": "Please select a valid drop-off time slot."}), 400
+    # pyrefly: ignore[unknown-name]
+    if not items or not isinstance(items, list):
         return jsonify({"error": "Please add at least one e-waste item."}), 400
 
     estimated_weight = 0.0
     estimated_value = 0.0
     validated_items = []
+    # pyrefly: ignore[unknown-name]
     for item in items:
         try:
             category_id = int(item["category_id"])
@@ -72,10 +84,13 @@ def create_dropoff():
             weight = float(item["weight_kg"])
         except (KeyError, TypeError, ValueError):
             return jsonify({"error": "Invalid drop-off item details."}), 400
+        product_name = (item.get("product_name") or "").strip()
+        if not product_name:
+            return jsonify({"error": "Product name is required for every drop-off item."}), 400
         if quantity < 1 or weight <= 0:
             return jsonify({"error": "Quantity and weight must be greater than zero."}), 400
         category = query_one(
-            "SELECT wc.id, ep.minimum_rate_per_kg FROM waste_categories wc LEFT JOIN e_waste_prices ep ON ep.category_id = wc.id AND ep.is_active = TRUE WHERE wc.id = %s",
+            "SELECT wc.id, ep.minimum_rate_per_kg FROM waste_categories wc LEFT JOIN e_waste_prices ep ON ep.category_id = wc.id AND ep.is_active = TRUE WHERE wc.id = %s AND wc.is_active = TRUE",
             (category_id,),
         )
         if not category:
@@ -84,36 +99,35 @@ def create_dropoff():
         estimated_value += weight * float(category["minimum_rate_per_kg"] or 0)
         validated_items.append({
             "category_id": category_id,
-            "product_name": (item.get("product_name") or "").strip(),
+            "product_name": product_name,
             "quantity": quantity,
             "weight_kg": weight,
         })
 
     year = pickup_date[:4]
-    if len(year) != 4:
-        return jsonify({"error": "Invalid pickup date."}), 400
     qr_token = secrets.token_urlsafe(24)
     booking_code = f"DO-{year}-{secrets.token_hex(4).upper()}"
-    execute(
-        """
-        INSERT INTO dropoff_bookings
-        (booking_code, user_id, centre_id, pickup_date, time_slot, status,
-         estimated_total_weight_kg, estimated_minimum_value, qr_token, notes)
-        VALUES (%s, %s, %s, %s, %s, 'Booking Confirmed', %s, %s, %s, %s)
-        """,
-        (booking_code, g.current_user["id"], centre_id, pickup_date, time_slot,
-         round(estimated_weight, 2), round(estimated_value, 2), qr_token,
-         (data.get("notes") or "").strip()),
-    )
-    dropoff_id = query_one("SELECT id FROM dropoff_bookings WHERE booking_code = %s", (booking_code,))["id"]
-    for item in validated_items:
-        execute(
+    with db_cursor(commit=True) as (cursor, _):
+        cursor.execute(
             """
-            INSERT INTO dropoff_items (dropoff_id, category_id, product_name, quantity, approx_weight_kg)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO dropoff_bookings
+            (booking_code, user_id, centre_id, pickup_date, time_slot, status,
+             estimated_total_weight_kg, estimated_minimum_value, qr_token, notes)
+            VALUES (%s, %s, %s, %s, %s, 'Booking Confirmed', %s, %s, %s, %s)
             """,
-            (dropoff_id, item["category_id"], item["product_name"], item["quantity"], item["weight_kg"]),
+            (booking_code, g.current_user["id"], centre_id, pickup_date, time_slot,
+             round(estimated_weight, 2), round(estimated_value, 2), qr_token,
+             (data.get("notes") or "").strip()),
         )
+        dropoff_id = cursor.lastrowid
+        for item in validated_items:
+            cursor.execute(
+                """
+                INSERT INTO dropoff_items (dropoff_id, category_id, product_name, quantity, approx_weight_kg)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (dropoff_id, item["category_id"], item["product_name"], item["quantity"], item["weight_kg"]),
+            )
     create_notification(
         g.current_user["id"],
         "Self Drop-Off Confirmed",
@@ -130,6 +144,8 @@ def create_dropoff():
         """,
         (dropoff_id,),
     )
+    if not booking:
+        return jsonify({"error": "Failed to load created drop-off booking."}), 500
     booking["items"] = query_all(
         """SELECT di.*, wc.name AS category_name
            FROM dropoff_items di JOIN waste_categories wc ON wc.id = di.category_id
@@ -140,7 +156,7 @@ def create_dropoff():
 
 
 @dropoff_bp.route("/bookings", methods=["GET"])
-@roles_required("user")
+@token_required
 def list_my_dropoffs():
     bookings = query_all(
         """
@@ -199,6 +215,8 @@ def verify_dropoff(booking_id):
     )
     if not booking:
         return jsonify({"error": "Drop-off booking not found for your centre."}), 404
+    if booking["status"] == "Recycling Completed":
+        return jsonify({"error": "This drop-off booking has already been verified."}), 400
     data = request.get_json(silent=True) or {}
     try:
         actual_weight = float(data["actual_weight_kg"])
@@ -208,33 +226,34 @@ def verify_dropoff(booking_id):
     if actual_weight <= 0 or final_value < 0:
         return jsonify({"error": "Weight must be positive and assessed value cannot be negative."}), 400
 
-    execute(
-        """
-        INSERT INTO dropoff_verifications
-        (dropoff_id, staff_id, actual_weight_kg, final_assessed_value, accepted_items,
-         rejected_items, adjustment_explanation)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """,
-        (
-            booking_id,
-            g.current_user["id"],
-            actual_weight,
-            final_value,
-            (data.get("accepted_items") or "").strip(),
-            (data.get("rejected_items") or "").strip(),
-            (data.get("adjustment_explanation") or "").strip(),
-        ),
-    )
-    execute(
-        """
-        UPDATE dropoff_bookings
-        SET status = 'Recycling Completed',
-            actual_collected_weight_kg = %s,
-            final_assessed_value = %s
-        WHERE id = %s
-        """,
-        (actual_weight, final_value, booking_id),
-    )
+    with db_cursor(commit=True) as (cursor, _):
+        cursor.execute(
+            """
+            INSERT INTO dropoff_verifications
+            (dropoff_id, staff_id, actual_weight_kg, final_assessed_value, accepted_items,
+             rejected_items, adjustment_explanation)
+            VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """,
+            (
+                booking_id,
+                g.current_user["id"],
+                actual_weight,
+                final_value,
+                (data.get("accepted_items") or "").strip(),
+                (data.get("rejected_items") or "").strip(),
+                (data.get("adjustment_explanation") or "").strip(),
+            ),
+        )
+        cursor.execute(
+            """
+            UPDATE dropoff_bookings
+            SET status = 'Recycling Completed',
+                actual_collected_weight_kg = %s,
+                final_assessed_value = %s
+            WHERE id = %s
+            """,
+            (actual_weight, final_value, booking_id),
+        )
     create_notification(
         booking["user_id"],
         "Drop-Off Verified",

@@ -9,15 +9,31 @@ export default function Navbar() {
   const navigate = useNavigate();
 
   const dashboardPath =
-    user?.role === 'admin' ? '/admin' : user?.role === 'partner' ? '/partner' : '/dashboard';
+    user?.role === 'admin'
+      ? '/admin'
+      : user?.role === 'partner'
+        ? '/partner'
+        : user?.role === 'centre_staff'
+          ? '/staff'
+          : '/dashboard';
 
-  const navItems = [
-    { to: '/', label: 'Home' },
-    { to: '/centres', label: 'Recycling Centres' },
-    { to: '/track', label: 'Track Pickup' },
-    { to: '/ai-identifier', label: 'AI Identifier' },
-    { to: '/book-pickup', label: 'Book Pickup' },
-  ];
+  const navItems = user
+    ? [
+        { to: '/', label: 'Home' },
+        ...(user.role !== 'centre_staff'
+          ? [
+              { to: '/centres', label: 'Recycling Centres' },
+              { to: '/track', label: 'Track Pickup' },
+            ]
+          : []),
+        ...(user.role === 'user'
+          ? [
+              { to: '/ai-identifier', label: 'AI Identifier' },
+              { to: '/book-pickup', label: 'Book Pickup' },
+            ]
+          : []),
+      ]
+    : [{ to: '/', label: 'Home' }];
 
   const handleLogout = async () => {
     await logout();
@@ -62,7 +78,13 @@ export default function Navbar() {
                 to={dashboardPath}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700"
               >
-                {user.role === 'admin' ? 'Admin Panel' : user.role === 'partner' ? 'Partner Portal' : 'Dashboard'}
+                {user.role === 'admin'
+                  ? 'Admin Panel'
+                  : user.role === 'partner'
+                    ? 'Partner Portal'
+                    : user.role === 'centre_staff'
+                      ? 'Staff Portal'
+                      : 'Dashboard'}
               </Link>
               <button
                 onClick={handleLogout}

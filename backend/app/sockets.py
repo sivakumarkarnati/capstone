@@ -1,3 +1,4 @@
+# pyrefly: ignore[untyped-import]
 from flask_socketio import SocketIO, join_room
 from flask import request
 from middleware.auth_middleware import decode_token
@@ -9,10 +10,11 @@ socketio = SocketIO(cors_allowed_origins="*", async_mode="threading")
 @socketio.on("join_tracking")
 def join_tracking(data):
     try:
-        token = (data or {}).get("token", "")
+        payload_data = data or {}
+        token = payload_data.get("token", "")
         payload = decode_token(token)
         user_id = int(payload["sub"])
-        booking_id = int((data or {}).get("booking_id"))
+        booking_id = int(payload_data["booking_id"])
     except Exception:
         return
     user = query_one("SELECT id, role FROM users WHERE id = %s AND is_active = TRUE", (user_id,))

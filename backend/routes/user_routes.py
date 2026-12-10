@@ -23,7 +23,7 @@ def user_dashboard():
         WHERE user_id = %s
         """,
         (uid,),
-    )
+    ) or {}
     points = get_user_points_summary(uid)
 
     recent_bookings = query_all(
@@ -94,7 +94,7 @@ def user_profile():
         if len(new_password) < 6:
             return jsonify({"error": "New password must be at least 6 characters."}), 400
         user_row = query_one("SELECT password_hash FROM users WHERE id = %s", (uid,))
-        if not check_password_hash(user_row["password_hash"], current_password):
+        if not user_row or not check_password_hash(user_row["password_hash"], current_password):
             return jsonify({"error": "Current password is incorrect."}), 400
         new_hash = generate_password_hash(new_password, method="pbkdf2:sha256")
         execute(

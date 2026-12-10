@@ -40,9 +40,9 @@ def home_data():
             COUNT(*) AS total_bookings
         FROM pickup_bookings
         """
-    )
-    centre_count = query_one("SELECT COUNT(*) AS cnt FROM recycling_centres WHERE is_verified = TRUE")
-    user_count = query_one("SELECT COUNT(*) AS cnt FROM users WHERE role = 'user' AND is_active = TRUE")
+    ) or {}
+    centre_count = query_one("SELECT COUNT(*) AS cnt FROM recycling_centres WHERE is_verified = TRUE") or {}
+    user_count = query_one("SELECT COUNT(*) AS cnt FROM users WHERE role = 'user' AND is_active = TRUE") or {}
     categories = query_all(
         """
         SELECT wc.id, wc.name, wc.slug, wc.description, wc.points_per_kg,

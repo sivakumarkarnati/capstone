@@ -14,7 +14,7 @@ admin_bp = Blueprint("admin", __name__, url_prefix="/api/admin")
 @admin_bp.route("/overview", methods=["GET"])
 @roles_required("admin")
 def admin_overview():
-    users_row = query_one("SELECT COUNT(*) AS total_users FROM users WHERE role = 'user'")
+    users_row = query_one("SELECT COUNT(*) AS total_users FROM users WHERE role = 'user'") or {}
     bookings_row = query_one(
         """
         SELECT
@@ -25,7 +25,7 @@ def admin_overview():
                 THEN COALESCE(actual_collected_weight_kg, estimated_total_weight_kg) ELSE 0 END), 0) AS total_ewaste_kg
         FROM pickup_bookings
         """
-    )
+    ) or {}
     centres_row = query_one(
         """
         SELECT
@@ -33,8 +33,8 @@ def admin_overview():
             COUNT(CASE WHEN is_verified = TRUE THEN 1 END) AS verified_centres
         FROM recycling_centres
         """
-    )
-    complaints_row = query_one("SELECT COUNT(*) AS open_complaints FROM complaints WHERE status IN ('open', 'in_review')")
+    ) or {}
+    complaints_row = query_one("SELECT COUNT(*) AS open_complaints FROM complaints WHERE status IN ('open', 'in_review')") or {}
 
     monthly_series = query_all(
         """
@@ -201,8 +201,8 @@ def approve_or_reject_booking(booking_id):
 def assign_pickup_agent(booking_id):
     data = request.get_json(silent=True) or {}
     try:
-        agent_id = int(data.get("agent_id"))
-    except (TypeError, ValueError):
+        agent_id = int(data["agent_id"])
+    except (KeyError, TypeError, ValueError):
         return jsonify({"error": "Valid agent_id is required."}), 400
 
     booking = query_one("SELECT * FROM pickup_bookings WHERE id = %s", (booking_id,))

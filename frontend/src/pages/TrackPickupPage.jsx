@@ -23,7 +23,7 @@ export default function TrackPickupPage() {
   useEffect(() => {
     if (!booking?.id) return;
     const socketUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/api\/?$/, '');
-    const socket = io(socketUrl, { transports: ['websocket'] });
+    const socket = io(socketUrl || undefined, { transports: ['websocket', 'polling'] });
     socket.on('connect', () => {
       socket.emit('join_tracking', {
         booking_id: booking.id,

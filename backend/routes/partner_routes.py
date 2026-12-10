@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from flask import Blueprint, g, jsonify, request
 from app.db import execute, query_all, query_one
 from middleware.auth_middleware import roles_required
@@ -43,7 +44,7 @@ def partner_dashboard():
         WHERE pa.agent_id = %s
         """,
         (agent["id"],),
-    )
+    ) or {}
     return jsonify(
         {
             "agent": agent,
@@ -129,6 +130,8 @@ def accept_assignment(booking_id):
         (assignment["id"],),
     )
     booking = get_booking_detail(booking_id)
+    if not booking:
+        return jsonify({"error": "Booking not found."}), 404
     create_notification(
         booking["user_id"],
         "Pickup Agent Accepted Assignment",
@@ -207,9 +210,11 @@ def update_assignment_status(booking_id):
 @roles_required("partner")
 def start_tracking(booking_id):
     agent = _get_agent_profile(g.current_user["id"])
+    if not agent:
+        return jsonify({"error": "Pickup agent profile not found."}), 404
     assignment = query_one(
         "SELECT * FROM pickup_assignments WHERE booking_id = %s AND agent_id = %s",
-        (booking_id, agent["id"] if agent else -1),
+        (booking_id, agent["id"]),
     )
     if not assignment:
         return jsonify({"error": "Assignment not found for your account."}), 404
@@ -268,9 +273,9 @@ def update_location(booking_id):
             "latitude": latitude,
             "longitude": longitude,
             "accuracy_meters": accuracy,
-            "recorded_at": __import__("datetime").datetime.utcnow().isoformat(),
+            "recorded_at": datetime.now(timezone.utc).isoformat(),
         },
-        room=f"booking-{booking_id}",
+        to=f"booking-{booking_id}",
     )
     return jsonify({"message": "Agent location updated.", "latitude": latitude, "longitude": longitude}), 200
 

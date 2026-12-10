@@ -63,6 +63,7 @@ export default function DropoffBookingPage() {
       setError('Choose a category, enter a product name, and add a positive weight.');
       return;
     }
+    setError('');
     setItems((prev) => [...prev, {
       category_id: categoryId,
       product_name: productName,
@@ -96,7 +97,8 @@ export default function DropoffBookingPage() {
     }
   };
 
-  const today = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
   return (
     <DashboardLayout title="Book Self Drop-Off" subtitle="Book a verified centre appointment and receive a QR verification code">

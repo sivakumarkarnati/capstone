@@ -13,7 +13,7 @@ def get_user_points_summary(user_id):
         WHERE user_id = %s
         """,
         (user_id,),
-    )
+    ) or {}
     earned = int(row["earned_points"] or 0)
     redeemed = int(row["redeemed_points"] or 0)
     return {
@@ -33,7 +33,7 @@ def compute_user_badges(user_id):
         WHERE user_id = %s
         """,
         (user_id,),
-    )
+    ) or {}
     pts = get_user_points_summary(user_id)
     metrics = {
         "completed_pickups": int(stats["completed_pickups"] or 0),
@@ -43,13 +43,16 @@ def compute_user_badges(user_id):
 
     badges = []
     for badge in BADGE_DEFINITIONS:
+        # pyrefly: ignore[bad-index]
         current_val = metrics[badge["metric"]]
+        # pyrefly: ignore[unsupported-operation]
         unlocked = current_val >= badge["threshold"]
         badges.append(
             {
                 **badge,
                 "unlocked": unlocked,
                 "current_value": round(current_val, 2),
+                # pyrefly: ignore[unsupported-operation]
                 "progress_pct": min(100, round((current_val / badge["threshold"]) * 100)) if badge["threshold"] else 100,
             }
         )
@@ -105,6 +108,7 @@ def credit_points_for_verified_booking(booking_id):
         else:
             weighted_rate = 30
 
+        # pyrefly: ignore[unnecessary-type-conversion]
         points = max(25, int(round(actual_weight * weighted_rate)))
 
         cursor.execute(
@@ -157,6 +161,7 @@ def redeem_reward_item(user_id, catalog_id):
             (user_id,),
         )
         row = cursor.fetchone()
+        # pyrefly: ignore[unsupported-operation]
         balance = int(row["earned_points"] or 0) - int(row["redeemed_points"] or 0)
         if balance < cost:
             raise ValueError(f"Insufficient EcoPoints. You need {cost} points, but have {max(0, balance)}.")

@@ -62,6 +62,9 @@ export default function CentreStaffDashboardPage() {
       setMessage(data.message);
       setFound(null);
       setCode('');
+      setAccepted('');
+      setRejected('');
+      setExplanation('');
       load();
     } catch (err) {
       setError(getErrorMessage(err));

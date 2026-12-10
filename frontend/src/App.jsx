@@ -32,9 +32,32 @@ export default function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-          <Route path="/centres" element={<CentresPage />} />
-          <Route path="/track" element={<TrackPickupPage />} />
-          <Route path="/ai-identifier" element={<AiIdentifierPage />} />
+
+          {/* Authenticated Shared Feature Routes */}
+          <Route
+            path="/centres"
+            element={
+              <ProtectedRoute allowedRoles={['user', 'admin', 'partner']}>
+                <CentresPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/track"
+            element={
+              <ProtectedRoute allowedRoles={['user', 'admin', 'partner']}>
+                <TrackPickupPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ai-identifier"
+            element={
+              <ProtectedRoute allowedRoles={['user', 'admin', 'partner', 'centre_staff']}>
+                <AiIdentifierPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* User Routes */}
           <Route

@@ -149,8 +149,13 @@ def submit_booking():
     validated_items = []
     for item in items:
         try:
-            category_id = int(item.get("category_id"))
+            raw_cat = item.get("category_id")
+            if raw_cat is None:
+                raise ValueError("Missing category_id")
+            category_id = int(raw_cat)
+            # pyrefly: ignore[bad-argument-type]
             quantity = int(item.get("quantity", 1))
+            # pyrefly: ignore[bad-argument-type]
             weight = float(item.get("approx_weight_kg", 0))
         except (TypeError, ValueError):
             return jsonify({"error": "Invalid category, quantity, or weight for an item."}), 400
@@ -159,7 +164,9 @@ def submit_booking():
         if not cat:
             return jsonify({"error": "Selected waste category does not exist."}), 400
 
+        # pyrefly: ignore[missing-attribute]
         product_type = (item.get("product_type") or "").strip()
+        # pyrefly: ignore[missing-attribute]
         product_name = (item.get("product_name") or "").strip()
         if not product_type or not product_name:
             return jsonify({"error": "Product type and product name are required for every item."}), 400
@@ -180,7 +187,7 @@ def submit_booking():
     booking = create_booking(
         uid,
         {
-            "address_id": int(address_id) if address_id else None,
+            "address_id": address_id if address_id else None,
             "pickup_address_snapshot": pickup_address_snapshot,
             "city": city,
             "pin_code": pin_code,
@@ -190,6 +197,8 @@ def submit_booking():
         },
         validated_items,
     )
+    if not booking:
+        return jsonify({"error": "Failed to load created booking."}), 500
     return jsonify({"message": f"Pickup booked successfully! Booking ID: {booking['booking_code']}", "booking": booking}), 201
 
 
