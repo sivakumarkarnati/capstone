@@ -35,7 +35,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install bandit pip-audit "safety==2.3.5"
+          pip install bandit pip-audit
 
       - name: Run Pytest
         run: pytest -v
@@ -48,7 +48,10 @@ jobs:
 
       - name: Audit Python dependencies with Safety (SCA)
         if: ${{ env.SAFETY_API_KEY != '' }}
-        run: safety check --full-report -r requirements.txt --key "$SAFETY_API_KEY"
+        run: |
+          python -m venv .venv-safety
+          .venv-safety/bin/python -m pip install --upgrade pip "safety==2.3.5"
+          .venv-safety/bin/safety check --full-report -r requirements.txt --key "$SAFETY_API_KEY"
 
       - name: Explain Safety scan was skipped
         if: ${{ env.SAFETY_API_KEY == '' }}
