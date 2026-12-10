@@ -46,16 +46,18 @@ jobs:
       - name: Audit Python dependencies with pip-audit (SCA)
         run: pip-audit -r requirements.txt
 
+      - name: Require Safety API key
+        run: |
+          if [ -z "$SAFETY_API_KEY" ]; then
+            echo "::error::SAFETY_API_KEY is required. Add it as a repository Actions secret."
+            exit 1
+          fi
+
       - name: Audit Python dependencies with Safety (SCA)
-        if: ${{ env.SAFETY_API_KEY != '' }}
         run: |
           python -m venv .venv-safety
           .venv-safety/bin/python -m pip install --upgrade pip "safety==2.3.5"
           .venv-safety/bin/safety check --full-report -r requirements.txt --key "$SAFETY_API_KEY"
-
-      - name: Explain Safety scan was skipped
-        if: ${{ env.SAFETY_API_KEY == '' }}
-        run: echo "Safety scan skipped because the SAFETY_API_KEY GitHub secret is not configured. Add it to enable this scan."
 
   frontend-build:
     name: Frontend - Install and Build
